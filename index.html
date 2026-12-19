@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<meta name="description" content="Fishers of Men: a short game of Peter and Andrew on the Sea of Galilee. Based on Luke 5 and Matthew 4:19 (WEB).">
+<title>Fishers of Men</title>
+<style>
+  :root{
+    --ink:#efe7d5; --dim:#b6ad99; --gold:#e8c88a; --deep:#05070d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;background:var(--deep);overflow:hidden;overscroll-behavior:none}
+  body{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;color:var(--ink);
+       user-select:none;-webkit-user-select:none;touch-action:manipulation}
+  #app{position:fixed;inset:0;overflow:hidden;background:#05070d}
+  #scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #hud{position:absolute;left:0;right:0;top:0;padding:calc(9px + env(safe-area-inset-top)) 12px 0;
+       display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+       font-size:clamp(10px,2.9vw,13px);letter-spacing:.1em;text-transform:uppercase;color:#cfc6b2;
+       pointer-events:none;opacity:0;transition:opacity .4s}
+  #hud.on{opacity:1}
+  #hud .left{display:flex;flex-direction:column;gap:5px;padding-top:8px}
+  #hud .right{display:flex;align-items:center;gap:8px}
+  #catchTxt{font-size:clamp(11px,3.1vw,14px);color:#efe7d5;letter-spacing:.06em}
+  #gauge{position:absolute;left:0;right:0;top:0;height:2px;background:rgba(232,200,138,.10);z-index:2}
+  #gaugeFill{display:block;height:100%;width:0%;background:linear-gradient(90deg,#b99a63,#f2dcae);transition:width .6s ease}
+  #mute{pointer-events:auto;width:38px;height:38px;flex:0 0 auto;border-radius:999px;
+        border:1px solid rgba(220,205,170,.28);background:rgba(10,14,22,.55);color:#cfc6b2;
+        font-family:inherit;font-size:14px;line-height:1;padding:0}
+  #panel{position:absolute;left:0;right:0;bottom:0;padding:0 14px calc(14px + env(safe-area-inset-bottom));
+         display:flex;flex-direction:column;gap:10px;pointer-events:none;z-index:3}
+  #panel.hidden{display:none}
+  .card{pointer-events:auto;background:linear-gradient(180deg,rgba(9,13,21,.86),rgba(6,9,15,.95));
+        border:1px solid rgba(220,205,170,.2);border-radius:16px;padding:13px 15px;
+        box-shadow:0 12px 34px rgba(0,0,0,.5)}
+  .card .kicker{font-size:clamp(10px,2.8vw,12px);letter-spacing:.16em;text-transform:uppercase;color:var(--gold);opacity:.9}
+  .card p{margin:7px 0 0;font-size:clamp(13.5px,3.7vw,16.5px);line-height:1.45}
+  .card p.verse{font-style:italic;color:#f2e8d2}
+  .card .ref{display:block;margin-top:7px;font-style:normal;font-size:clamp(10px,2.7vw,11.5px);
+             letter-spacing:.12em;text-transform:uppercase;color:var(--gold);opacity:.8}
+  button.primary{pointer-events:auto;width:100%;min-height:56px;border-radius:14px;
+        border:1px solid rgba(232,200,138,.55);background:linear-gradient(180deg,#33291a,#1b1710);
+        color:#f6ead0;font-family:inherit;font-size:clamp(16px,4.4vw,19px);letter-spacing:.02em;
+        padding:14px 12px;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+  button.primary:active{transform:translateY(1px)}
+  #castBtn{pointer-events:auto;width:100%;min-height:66px;border-radius:16px;
+        border:1px solid rgba(232,200,138,.6);background:linear-gradient(180deg,#3d3120,#1d1811);
+        color:#fbf1d8;font-family:inherit;font-size:clamp(18px,5vw,22px);letter-spacing:.14em;
+        text-transform:uppercase;padding:16px 12px;box-shadow:0 12px 28px rgba(0,0,0,.5)}
+  #castBtn:active{transform:translateY(1px);background:linear-gradient(180deg,#4a3b25,#221c13)}
+  #caption{pointer-events:none;text-align:center;font-size:clamp(11.5px,3.2vw,13.5px);color:#cdc3ad;
+           letter-spacing:.03em;min-height:18px;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+  #title{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
+         padding:0 18px calc(22px + env(safe-area-inset-bottom));z-index:4;
+         background:linear-gradient(180deg,rgba(5,7,13,.15) 0%,rgba(5,7,13,.05) 38%,rgba(5,7,13,.82) 100%)}
+  #title.hidden{display:none}
+  #title h1{margin:0;font-size:clamp(30px,9.6vw,52px);font-weight:400;letter-spacing:.02em;
+            line-height:1.02;text-shadow:0 2px 18px rgba(0,0,0,.65)}
+  #title .sub{margin:8px 0 0;font-size:clamp(13px,3.8vw,16px);color:#d8ceb8;letter-spacing:.02em}
+  #title .note{margin:12px 0 0;font-size:clamp(10.5px,2.9vw,12px);line-height:1.5;color:#9d9585}
+  #title button{margin-top:16px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="The Sea of Galilee at night"></canvas>
+  <div id="gauge" aria-hidden="true"><span id="gaugeFill"></span></div>
+
+  <div id="hud">
+    <div class="left"><span id="roundTxt">Cast 1 of 5</span></div>
+    <div class="right">
+      <span id="catchTxt">Catch 0</span>
+      <button id="mute" type="button" aria-label="Sound on. Tap to mute.">♪</button>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="card" class="card hidden" role="status" aria-live="polite">
+      <div class="kicker" id="cardKicker"></div>
+      <p class="verse" id="cardVerse"></p>
+      <span class="ref" id="cardRef"></span>
+      <p id="cardLine" class="hidden"></p>
+    </div>
+    <div id="caption"></div>
+    <button id="castBtn" class="primary hidden" type="button">Cast the net</button>
+    <button id="cardBtn" class="primary hidden" type="button">Continue</button>
+  </div>
+
+  <div id="title">
+    <h1>Fishers of Men</h1>
+    <p class="sub">Peter and Andrew on the Sea of Galilee</p>
+    <p class="note">A short game of the night that caught nothing, the catch that nearly sank two boats,
+      and the call that ended the fishing. From Luke 5 and Matthew 4:19.<br>
+      The shoals, the timing and the hauling are our telling. The words in quotes are Scripture (WEB).</p>
+    <button id="startBtn" class="primary" type="button">Begin the night</button>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = function(id){ return document.getElementById(id); };
+const cvs = $('scene'), ctx = cvs.getContext('2d');
+let W = 360, H = 640, DPR = 1;
+
+function resize(){
+  const r = cvs.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function(){ setTimeout(resize, 250); });
+
+/* ---------- the five casts ---------- */
+const ROUNDS = [
+  { dawn:false, size:3,  cross:5.2, perfect:3,  good:1,  miss:0 },
+  { dawn:false, size:5,  cross:4.8, perfect:5,  good:2,  miss:0 },
+  { dawn:true,  size:12, cross:4.3, perfect:14, good:7,  miss:2 },
+  { dawn:true,  size:20, cross:3.8, perfect:24, good:12, miss:3 },
+  { dawn:true,  size:30, cross:3.3, perfect:38, good:18, miss:4 }
+];
+const FULL = 84;
+
+const CAPTIONS = [
+  'Tap Cast when the shoal drifts through the ring.',
+  'Another pass of the nets. The night is long.',
+  'At his word, out into the deep.',
+  'The net comes up heavy now.',
+  'Haul, hand over hand. The boat sits low.'
+];
+
+const S = {
+  screen:'title', round:0, phase:'aim', catch:0, cardUp:false,
+  shoalT:0, shoalDir:1, castT:0, splashDone:false,
+  resultMsg:'', resultT:0, dawnMix:0, dawnTarget:0,
+  quality:'', t:0, endingT:0, bobT:0, lastMsg:''
+};
+
+/* ---------- sound (generated, no files, nothing downloaded) ---------- */
+const Snd = (function(){
+  let ac = null, water = null, muted = false, ready = false;
+  function init(){
+    if (ac) return;
+    try {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return;
+      ac = new C();
+      const len = Math.floor(ac.sampleRate * 3);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++){
+        const w = Math.random() * 2 - 1;
+        last = (last + 0.02 * w) / 1.02;
+        d[i] = last * 3.4;
+      }
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 760;
+      const g = ac.createGain(); g.gain.value = 0.0001;
+      src.connect(lp); lp.connect(g); g.connect(ac.destination); src.start();
+      water = g; ready = true;
+      if (!muted) g.gain.setTargetAtTime(0.055, ac.currentTime, 1.2);
+    } catch (e) { ac = null; }
+  }
+  function unlock(){ init(); if (ac && ac.state === 'suspended') { ac.resume().catch(function(){}); } }
+  function burst(freq, q, dur, vol, sweepTo){
+    if (!ac || muted) return;
+    try {
+      const n = Math.floor(ac.sampleRate * dur);
+      const buf = ac.createBuffer(1, n, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      bp.frequency.setValueAtTime(freq, ac.currentTime);
+      if (sweepTo) bp.frequency.exponentialRampToValueAtTime(sweepTo, ac.currentTime + dur);
+      const g = ac.createGain(); g.gain.value = vol;
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+      src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start();
+    } catch (e) {}
+  }
+  function tone(f, dur, vol){
+    if (!ac || muted) return;
+    try {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.value = 0.0001;
+      g.gain.exponentialRampToValueAtTime(vol, ac.currentTime + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + dur + 0.05);
+    } catch (e) {}
+  }
+  return {
+    unlock: unlock,
+    cast: function(){ burst(420, 0.9, 0.5, 0.16, 1500); },
+    splash: function(){ burst(900, 0.7, 0.7, 0.22, 260); },
+    chime: function(){ tone(523.25, 1.6, 0.06); setTimeout(function(){ tone(783.99, 2.0, 0.05); }, 220); },
+    low: function(){ tone(130.81, 2.4, 0.07); },
+    toggle: function(){
+      init();
+      muted = !muted;
+      if (water && ac) water.gain.setTargetAtTime(muted ? 0.0001 : 0.055, ac.currentTime, 0.4);
+      const b = $('mute');
+      b.textContent = muted ? '×' : '♪';
+      b.setAttribute('aria-label', muted ? 'Sound off. Tap to unmute.' : 'Sound on. Tap to mute.');
+      return muted;
+    },
+    isMuted: function(){ return muted; }
+  };
+})();
+
+/* ---------- DOM helpers ---------- */
+const hud = $('hud'), panel = $('panel'), card = $('card'), cardKicker = $('cardKicker'),
+      cardVerse = $('cardVerse'), cardRef = $('cardRef'), cardLine = $('cardLine'),
+      cardBtn = $('cardBtn'), castBtn = $('castBtn'), caption = $('caption'),
+      roundTxt = $('roundTxt'), catchTxt = $('catchTxt'), gaugeFill = $('gaugeFill'),
+      titleEl = $('title');
+
+function showHud(on){ hud.classList.toggle('on', !!on); }
+function setCatch(n){
+  S.catch = n;
+  catchTxt.textContent = 'Catch ' + n;
+  gaugeFill.style.width = Math.min(100, Math.round(n / FULL * 100)) + '%';
+}
+function showCard(o){
+  cardKicker.textContent = o.kicker || '';
+  cardVerse.textContent = o.verse || '';
+  cardRef.textContent = o.ref || '';
+  if (o.line){ cardLine.textContent = o.line; cardLine.classList.remove('hidden'); }
+  else { cardLine.textContent = ''; cardLine.classList.add('hidden'); }
+  S.cardUp = true;
+  card.classList.remove('hidden');
+  cardBtn.textContent = o.btn || 'Continue';
+  cardBtn.classList.remove('hidden');
+  cardBtn.onclick = o.action;
+  castBtn.classList.add('hidden');
+  caption.textContent = '';
+}
+function hideCard(){
+  S.cardUp = false;
+  card.classList.add('hidden');
+  cardBtn.classList.add('hidden');
+  cardBtn.onclick = null;
+}
+
+/* ---------- flow ---------- */
+function startGame(){
+  S.catch = 0; S.round = 0; S.endingT = 0; S.dawnMix = 0;
+  setCatch(0);
+  titleEl.classList.add('hidden');
+  showHud(true);
+  Snd.unlock();
+  startRound(0);
+}
+
+function startRound(i){
+  S.round = i;
+  const r = ROUNDS[i];
+  S.screen = 'fish'; S.phase = 'aim';
+  S.shoalT = 0; S.castT = 0; S.splashDone = false; S.resultT = 0; S.quality = '';
+  S.shoalDir = (i % 2 === 0) ? 1 : -1;
+  S.dawnTarget = r.dawn ? 1 : 0;
+  hideCard();
+  castBtn.classList.remove('hidden');
+  caption.textContent = CAPTIONS[i];
+  roundTxt.textContent = 'Cast ' + (i + 1) + ' of ' + ROUNDS.length;
+  showHud(true);
+  if (r.dawn) Snd.low();
+}
+
+function doCast(){
+  if (S.screen !== 'fish' || S.phase !== 'aim') return;
+  const r = ROUNDS[S.round];
+  const x = shoalX();
+  const dx = Math.abs(x - W * 0.5);
+  const zoneR = W * 0.135;
+  const q = dx / zoneR;
+  S.quality = q <= 0.5 ? 'perfect' : (q <= 1.0 ? 'good' : 'wide');
+  S.phase = 'cast'; S.castT = 0; S.splashDone = false;
+  castBtn.classList.add('hidden');
+  caption.textContent = '';
+  Snd.cast();
+}
+
+function resolveCast(){
+  const r = ROUNDS[S.round];
+  const q = S.quality;
+  let add = 0, msg = '';
+  if (q === 'perfect'){
+    add = r.perfect;
+    msg = S.round < 2 ? 'A few fish, and a thin night.' :
+          (S.round === 2 ? 'The net comes up straining.' :
+          (S.round === 3 ? 'Fish on fish. They haul hand over hand.' : 'The net is breaking with the weight.'));
+  } else if (q === 'good'){
+    add = r.good;
+    msg = S.round < 2 ? 'One or two slipped into the net.' : 'A fair haul, half of it lost over the side.';
+  } else {
+    add = r.miss;
+    msg = 'The net came up all but empty.';
+  }
+  setCatch(S.catch + add);
+  S.lastMsg = (add > 0 ? '+' + add + ' fish. ' : '') + msg;
+  caption.textContent = S.lastMsg;
+  S.phase = 'result'; S.resultT = 0;
+  Snd.splash();
+}
+
+function advanceRound(){
+  const next = S.round + 1;
+  if (next === 2){ showWord(); return; }
+  if (next >= ROUNDS.length){ showBreaking(); return; }
+  startRound(next);
+}
+
+function showWord(){
+  S.screen = 'word'; S.dawnTarget = 0.35;
+  showHud(true);
+  Snd.chime();
+  showCard({
+    kicker: 'On the shore, at daybreak',
+    verse: 'When he had finished speaking, he said to Simon, “Put out into the deep, and let down your nets for a catch.” Simon answered him, “Master, we worked all night, and took nothing; but at your word I will let down the net.”',
+    ref: 'Luke 5:4-5 · WEB',
+    btn: 'At your word',
+    action: function(){ startRound(2); }
+  });
+}
+
+function showBreaking(){
+  S.screen = 'breaking'; S.dawnTarget = 1;
+  showHud(true);
+  Snd.chime();
+  showCard({
+    kicker: 'The catch',
+    verse: 'When they had done this, they caught a great multitude of fish, and their net was breaking. They beckoned to their partners in the other boat, that they should come and help them. They came, and filled both boats, so that they began to sink.',
+    ref: 'Luke 5:6-7 · WEB',
+    btn: 'Bring the boats in',
+    action: function(){ showCall(); }
+  });
+}
+
+function showCall(){
+  S.screen = 'call'; S.dawnTarget = 1;
+  showHud(false);
+  Snd.chime();
+  showCard({
+    kicker: 'The call',
+    verse: 'Jesus said to Simon, “Don’t be afraid. From now on you will be catching people alive.”\n\n“Come after me, and I will make you fishers for men.”',
+    ref: 'Luke 5:10 · Matthew 4:19 · WEB',
+    btn: 'Leave the nets',
+    action: function(){ showEnding(); }
+  });
+}
+
+function showEnding(){
+  S.screen = 'ending'; S.endingT = 0; S.dawnTarget = 1;
+  hideCard();
+  showHud(false);
+  Snd.chime();
+  setTimeout(function(){
+    showCard({
+      kicker: 'They left everything',
+      verse: 'When they had brought their boats to land, they left everything, and followed him.',
+      ref: 'Luke 5:11 · WEB',
+      line: 'Scripture: World English Bible, public domain.',
+      btn: 'Play again',
+      action: function(){ restart(); }
+    });
+  }, 2200);
+}
+
+function restart(){
+  hideCard();
+  titleEl.classList.remove('hidden');
+  S.screen = 'title'; S.phase = 'aim'; S.catch = 0; S.round = 0;
+  S.dawnTarget = 0; S.dawnMix = 0; S.endingT = 0; S.t = 0;
+  setCatch(0);
+  showHud(false);
+  roundTxt.textContent = 'Cast 1 of 5';
+}
+
+/* ---------- input ---------- */
+function shoalX(){
+  return (-0.12 + S.shoalT * 1.24) * W;
+}
+
+document.addEventListener('pointerdown', function(e){
+  Snd.unlock();
+  if (S.screen === 'fish' && S.phase === 'aim'){
+    const t = e.target;
+    if (t && t.closest && t.closest('button') && t.id !== 'castBtn') return;
+    doCast();
+  }
+}, { passive:true });
+
+document.addEventListener('keydown', function(e){
+  if (e.key === ' ' || e.key === 'Enter'){
+    if (S.screen === 'fish' && S.phase === 'aim'){ e.preventDefault(); doCast(); }
+  }
+});
+
+castBtn.addEventListener('click', function(){ doCast(); });
+$('mute').addEventListener('click', function(e){ e.stopPropagation(); Snd.toggle(); });
+$('startBtn').addEventListener('click', function(e){ e.stopPropagation(); startGame(); });
+
+/* ---------- loop ---------- */
+function update(dt){
+  S.t += dt;
+  S.bobT += dt;
+  const k = 1 - Math.pow(0.001, dt);
+  S.dawnMix += (S.dawnTarget - S.dawnMix) * Math.min(1, dt * 1.3);
+
+  if (S.screen === 'fish'){
+    const r = ROUNDS[S.round];
+    if (S.phase === 'aim'){
+      S.shoalT += dt / r.cross;
+      if (S.shoalT >= 1.12){ S.quality = 'wide'; resolveCast(); }
+    } else if (S.phase === 'cast'){
+      S.castT += dt;
+      if (S.castT > 0.42 && !S.splashDone){ S.splashDone = true; Snd.splash(); }
+      if (S.castT > 1.35) resolveCast();
+    } else if (S.phase === 'result'){
+      S.resultT += dt;
+      if (S.resultT > 1.9) advanceRound();
+    }
+  } else if (S.screen === 'ending'){
+    S.endingT += dt;
+  }
+}
+
+let last = 0;
+function frame(ts){
+  if (!last) last = ts;
+  let dt = (ts - last) / 1000; last = ts;
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0) dt = 0;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+resize();
+requestAnimationFrame(frame);
+
+/* ---------- drawing ---------- */
+function lerp(a, b, t){ return a + (b - a) * t; }
+function mixC(c1, c2, t){ return [lerp(c1[0],c2[0],t), lerp(c1[1],c2[1],t), lerp(c1[2],c2[2],t)]; }
+function rgb(c, a){
+  const r = Math.round(c[0]), g = Math.round(c[1]), b = Math.round(c[2]);
+  return a === undefined ? 'rgb('+r+','+g+','+b+')' : 'rgba('+r+','+g+','+b+','+a+')';
+}
+function rnd(seed){
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+const STARS = [];
+for (let i = 0; i < 74; i++){
+  STARS.push({ x: rnd(i + 1), y: rnd(i + 41) * 0.86, r: 0.5 + rnd(i + 91) * 0.8, p: rnd(i + 131) * 6.28, a: 0.3 + rnd(i + 171) * 0.6 });
+}
+
+const HORIZON = 0.40;
+function horizonY(){ return H * HORIZON; }
+function zoneY(){ return H * 0.535; }
+
+function boatGeom(load){
+  const up = !!S.cardUp;
+  const bw = Math.min(W * (up ? 0.68 : 0.84), 430);
+  const bh = Math.max(38, Math.min(H * (up ? 0.082 : 0.104), 88));
+  const cx = W * 0.5;
+  const gunY = (up ? H * 0.545 : H * 0.70) + load * 0.12 * bh;
+  const draft = (0.28 + 0.50 * load) * bh;
+  const waterY = gunY + bh - draft;
+  return { cx: cx, bw: bw, bh: bh, gunY: gunY, waterY: waterY, draft: draft };
+}
+
+function drawSky(d){
+  const g = ctx.createLinearGradient(0, 0, 0, horizonY());
+  g.addColorStop(0, rgb(mixC([6,10,22],[26,26,52], d)));
+  g.addColorStop(0.55, rgb(mixC([14,25,44],[92,64,72], d)));
+  g.addColorStop(1, rgb(mixC([32,52,78],[222,158,104], d)));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, horizonY() + 2);
+
+  const starA = Math.max(0, 1 - d * 1.6);
+  if (starA > 0.02){
+    for (let i = 0; i < STARS.length; i++){
+      const s = STARS[i];
+      const tw = 0.6 + 0.4 * Math.sin(S.t * 1.6 + s.p);
+      ctx.fillStyle = 'rgba(240,238,225,' + (starA * s.a * tw).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * horizonY(), s.r, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+  const moonA = Math.max(0, 1 - d * 1.9);
+  if (moonA > 0.02){
+    const mx = W * 0.74, my = H * 0.135, mr = Math.min(W, H) * 0.040;
+    const gl = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 4.4);
+    gl.addColorStop(0, 'rgba(238,236,214,' + (0.28 * moonA) + ')');
+    gl.addColorStop(1, 'rgba(238,236,214,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(mx, my, mr * 4.4, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(244,240,216,' + (0.92 * moonA) + ')';
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.2832); ctx.fill();
+  }
+  if (d > 0.05){
+    const sx = W * 0.64, sy = horizonY() - H * 0.010, sr = Math.min(W, H) * 0.052;
+    const gl = ctx.createRadialGradient(sx, sy, sr * 0.3, sx, sy, sr * 5.2);
+    gl.addColorStop(0, 'rgba(255,214,150,' + (0.5 * d) + ')');
+    gl.addColorStop(1, 'rgba(255,190,120,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, sr * 5.2, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(255,234,194,' + (0.95 * d) + ')';
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 6.2832); ctx.fill();
+  }
+}
+
+function drawHills(d){
+  const hy = horizonY();
+  ctx.fillStyle = rgb(mixC([12,19,32],[70,52,54], d));
+  ctx.beginPath();
+  ctx.moveTo(0, hy);
+  ctx.lineTo(0, hy - H * 0.032);
+  ctx.quadraticCurveTo(W * 0.16, hy - H * 0.078, W * 0.34, hy - H * 0.026);
+  ctx.quadraticCurveTo(W * 0.50, hy - H * 0.068, W * 0.66, hy - H * 0.024);
+  ctx.quadraticCurveTo(W * 0.83, hy - H * 0.055, W, hy - H * 0.016);
+  ctx.lineTo(W, hy + 2); ctx.lineTo(0, hy + 2);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawWater(d){
+  const hy = horizonY();
+  const g = ctx.createLinearGradient(0, hy, 0, H);
+  g.addColorStop(0, rgb(mixC([30,48,72],[200,140,96], d)));
+  g.addColorStop(0.4, rgb(mixC([14,26,44],[96,72,70], d)));
+  g.addColorStop(1, rgb(mixC([4,7,14],[22,19,25], d)));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, hy, W, H - hy);
+
+  const sx = W * 0.64, mx = W * 0.74;
+  const lightX = lerp(mx, sx, d);
+  for (let i = 0; i < 15; i++){
+    const p = i / 15;
+    const y = hy + Math.pow(p, 1.5) * (H - hy) * 0.72;
+    const w = (W * 0.03) + p * W * 0.13;
+    const wob = Math.sin(S.t * 1.2 + i * 0.9) * (1.5 + p * 7);
+    const a = (0.10 + 0.10 * Math.sin(S.t * 0.7 + i)) * (1 - p * 0.6);
+    ctx.fillStyle = 'rgba(248,226,180,' + Math.max(0, a).toFixed(3) + ')';
+    ctx.fillRect(lightX - w / 2 + wob, y, w, Math.max(1.2, 2 + p * 2));
+  }
+  ctx.strokeStyle = 'rgba(190,210,230,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 9; i++){
+    const y = hy + (H - hy) * (0.05 + i * 0.105);
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 16){
+      const yy = y + Math.sin(x * 0.018 + S.t * 1.0 + i * 0.8) * 2.2;
+      if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+  // distant boats near the horizon
+  for (let i = 0; i < 2; i++){
+    const bx = W * (0.12 + i * 0.14), by = hy + H * 0.022 + i * 4;
+    ctx.fillStyle = 'rgba(6,9,15,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(bx - 12, by); ctx.quadraticCurveTo(bx, by + 5, bx + 12, by);
+    ctx.quadraticCurveTo(bx, by + 2, bx - 12, by); ctx.fill();
+  }
+}
+
+function drawShoal(x, y, size, seed){
+  const n = Math.min(15, 5 + Math.round(size * 0.4));
+  const sc = Math.min(1.45, 0.6 + size / 34);
+  // the pale patch the school makes under the surface
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(1, 0.32);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 96 * sc);
+  g.addColorStop(0, 'rgba(132,176,208,0.18)');
+  g.addColorStop(0.6, 'rgba(120,164,196,0.09)');
+  g.addColorStop(1, 'rgba(120,164,196,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 96 * sc, 0, 6.2832); ctx.fill();
+  ctx.restore();
+  for (let i = 0; i < n; i++){
+    const ox = (rnd(seed + i) - 0.5) * 76 * sc;
+    const oy = (rnd(seed + i + 50) - 0.5) * 26 * sc;
+    const w = (7 + rnd(seed + i + 90) * 7) * sc;
+    const h = w * 0.38;
+    const bob = Math.sin(S.t * 2.1 + i) * 1.3;
+    const fx = x + ox, fy = y + oy + bob;
+    ctx.fillStyle = 'rgba(9,16,26,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, w, h, 0, 0, 6.2832);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(fx - w, fy);
+    ctx.lineTo(fx - w * 1.5, fy - h * 0.9);
+    ctx.lineTo(fx - w * 1.5, fy + h * 0.9);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(160,200,225,0.30)';
+    ctx.beginPath();
+    ctx.ellipse(fx - w * 0.05, fy - h * 0.30, w * 0.62, h * 0.34, 0, 0, 6.2832);
+    ctx.fill();
+  }
+}
+
+function drawZone(){
+  const cx = W * 0.5, cy = zoneY(), rx = W * 0.17, ry = rx * 0.30;
+  const pulse = 0.5 + 0.5 * Math.sin(S.t * 2.4);
+  ctx.save();
+  ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  g.addColorStop(0, 'rgba(232,200,138,' + (0.12 + 0.05 * pulse) + ')');
+  g.addColorStop(1, 'rgba(232,200,138,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, 6.2832); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(232,200,138,' + (0.30 + 0.26 * pulse) + ')';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 7]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.2832);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* a robed person: head, shoulders, robe. No face. */
+function figure(x, baseY, h, rim, tone){
+  const hw = h * 0.18, sw = h * 0.135, headR = h * 0.075;
+  const headY = baseY - h * 0.925;
+  ctx.fillStyle = tone || '#080b12';
+  ctx.beginPath();
+  ctx.moveTo(x - hw, baseY);
+  ctx.quadraticCurveTo(x - hw * 0.88, baseY - h * 0.52, x - sw, baseY - h * 0.80);
+  ctx.quadraticCurveTo(x - sw * 0.5, baseY - h * 0.875, x, baseY - h * 0.875);
+  ctx.quadraticCurveTo(x + sw * 0.5, baseY - h * 0.875, x + sw, baseY - h * 0.80);
+  ctx.quadraticCurveTo(x + hw * 0.92, baseY - h * 0.40, x + hw, baseY);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, headY, headR, 0, 6.2832); ctx.fill();
+  if (rim){
+    ctx.strokeStyle = rim; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + hw * 0.96, baseY - h * 0.02);
+    ctx.quadraticCurveTo(x + hw * 0.86, baseY - h * 0.42, x + sw * 0.92, baseY - h * 0.74);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, headY, headR, -0.9, 0.9);
+    ctx.stroke();
+  }
+}
+
+function drawBoat(d, opts){
+  opts = opts || {};
+  const load = opts.load === undefined ? Math.min(1, S.catch / FULL) : opts.load;
+  const g0 = boatGeom(load);
+  const cx = opts.x === undefined ? g0.cx : opts.x;
+  const bw = opts.bw === undefined ? g0.bw : opts.bw;
+  const bh = opts.bh === undefined ? g0.bh : g0.bh;
+  const gunY = opts.gunY === undefined ? g0.gunY : opts.gunY;
+  const waterY = opts.waterY === undefined ? (gunY + bh - (0.28 + 0.5 * load) * bh) : opts.waterY;
+  const rim = d > 0.25 ? 'rgba(244,196,138,' + (0.5 * Math.min(1, d * 1.4)) + ')' : 'rgba(176,198,224,0.20)';
+
+  ctx.save();
+  ctx.translate(cx, gunY);
+  ctx.rotate(Math.sin(S.bobT * 0.85) * 0.008);
+
+  // hull, clipped at the waterline so it sits in the water
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-bw, -bh * 3, bw * 2, (waterY - gunY) + bh * 3);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(-bw / 2, 0);
+  ctx.quadraticCurveTo(-bw * 0.46, bh * 0.80, -bw * 0.26, bh * 0.96);
+  ctx.lineTo(bw * 0.26, bh * 0.96);
+  ctx.quadraticCurveTo(bw * 0.46, bh * 0.80, bw / 2, 0);
+  ctx.closePath();
+  const hg = ctx.createLinearGradient(0, 0, 0, bh);
+  hg.addColorStop(0, '#141924');
+  hg.addColorStop(1, '#05070c');
+  ctx.fillStyle = hg; ctx.fill();
+  ctx.strokeStyle = rim; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(210,190,150,0.07)'; ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++){
+    const yy = bh * i * 0.24;
+    ctx.beginPath();
+    ctx.moveTo(-bw * (0.46 - i * 0.055), yy);
+    ctx.quadraticCurveTo(0, yy + bh * 0.05, bw * (0.46 - i * 0.055), yy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // gunwale
+  ctx.strokeStyle = rim; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-bw / 2, 0);
+  ctx.quadraticCurveTo(0, bh * 0.09, bw / 2, 0);
+  ctx.stroke();
+
+  // the catch, heaped in the boat
+  const fishN = Math.min(30, Math.round(S.catch / 2.8));
+  for (let i = 0; i < fishN; i++){
+    const row = Math.floor(i / 7);
+    const spread = bw * (0.30 - row * 0.06);
+    const fx = (rnd(i + 7) - 0.5) * 2 * spread;
+    const fy = -2 - row * 4.2 - rnd(i + 33) * 2.4;
+    ctx.fillStyle = 'rgba(12,16,22,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 4.6, 1.9, rnd(i + 13) * 0.7 - 0.35, 0, 6.2832);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(196,210,220,' + (0.30 + rnd(i + 3) * 0.25).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.ellipse(fx - 0.6, fy - 0.5, 3.4, 1.1, rnd(i + 13) * 0.7 - 0.35, 0, 6.2832);
+    ctx.fill();
+  }
+
+  // folded nets in the bow
+  ctx.strokeStyle = 'rgba(200,190,160,0.26)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++){
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.42, -1 - i * 2.4);
+    ctx.quadraticCurveTo(-bw * 0.30, -9 - i * 3.4, -bw * 0.18, -2 - i * 2);
+    ctx.stroke();
+  }
+
+  // when the boat is full, fish spill over the side
+  if (load > 0.8){
+    for (let i = 0; i < 8; i++){
+      const sx = (rnd(i + 61) - 0.5) * bw * 0.5;
+      const sy = -2 + rnd(i + 71) * bh * 0.5;
+      ctx.fillStyle = 'rgba(18,22,28,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 4.4, 1.8, rnd(i + 81) * 1.2, 0, 6.2832);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(200,212,222,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sx - 0.5, sy - 0.4, 3.2, 1.0, rnd(i + 81) * 1.2, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+
+  // Andrew at the stern, seated
+  figure(bw * 0.30, -1, Math.max(26, bh * 0.56), rim);
+  // Peter standing in the bow, net in hand
+  const ph = Math.max(40, bh * 0.95);
+  figure(-bw * 0.26, -3, ph, rim);
+  ctx.strokeStyle = 'rgba(200,190,160,0.30)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-bw * 0.26 + ph * 0.14, -ph * 0.60);
+  ctx.quadraticCurveTo(-bw * 0.14, -ph * 0.46, -bw * 0.06, -ph * 0.16);
+  ctx.stroke();
+
+  // a small lamp at the stern
+  if (d < 0.6){
+    const lx = bw * 0.42, ly = -bh * 0.34;
+    const gl = ctx.createRadialGradient(lx, ly, 0, lx, ly, 26);
+    gl.addColorStop(0, 'rgba(255,196,110,' + (0.55 * (1 - d / 0.6)) + ')');
+    gl.addColorStop(1, 'rgba(255,196,110,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(lx, ly, 26, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(255,226,170,' + (0.85 * (1 - d / 0.6)) + ')';
+    ctx.beginPath(); ctx.arc(lx, ly, 2.6, 0, 6.2832); ctx.fill();
+  }
+  ctx.restore();
+
+  // a soft waterline where the hull meets the water
+  ctx.save();
+  ctx.beginPath(); ctx.rect(cx - bw * 0.6, waterY - 3, bw * 1.2, 3); ctx.clip();
+  ctx.fillStyle = 'rgba(210,226,238,0.07)';
+  ctx.fillRect(cx - bw * 0.6, waterY - 3, bw * 1.2, 3);
+  ctx.restore();
+}
+
+function drawCastNet(){
+  if (S.screen !== 'fish' || S.phase !== 'cast') return;
+  const g0 = boatGeom(Math.min(1, S.catch / FULL));
+  const p = Math.min(1, S.castT / 0.45);
+  const startX = g0.cx - g0.bw * 0.26;
+  const startY = g0.gunY - g0.bh * 0.7;
+  const targetX = shoalX();
+  const targetY = zoneY();
+  const x = lerp(startX, targetX, p);
+  const y = lerp(startY, targetY, p) - Math.sin(p * Math.PI) * H * 0.07;
+  const rx = lerp(8, W * 0.15, p), ry = rx * 0.34;
+  ctx.strokeStyle = 'rgba(226,216,188,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.2832); ctx.stroke();
+  for (let i = -3; i <= 3; i++){
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(1, Math.abs(rx * i / 3)), ry, 0, 0, 6.2832);
+    ctx.stroke();
+  }
+  if (S.castT > 0.42){
+    const q = Math.min(1, (S.castT - 0.42) / 0.9);
+    ctx.strokeStyle = 'rgba(220,235,245,' + (0.30 * (1 - q)).toFixed(3) + ')';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 3; i++){
+      const rr = W * (0.05 + q * 0.14) + i * 7;
+      ctx.beginPath();
+      ctx.ellipse(targetX, targetY, rr, rr * 0.30, 0, 0, 6.2832);
+      ctx.stroke();
+    }
+  }
+}
+
+/* the far shore, and the one standing on it */
+function drawShore(d){
+  if (d < 0.10) return;
+  const a = Math.min(1, (d - 0.10) / 0.55);
+  const hy = horizonY();
+  ctx.save();
+  ctx.globalAlpha = a;
+  // the bank, joined to the hills and running out to the right edge of the frame
+  ctx.fillStyle = rgb(mixC([13,15,21],[62,46,46], Math.min(1, d)));
+  ctx.beginPath();
+  ctx.moveTo(W * 0.60, hy + 1);
+  ctx.quadraticCurveTo(W * 0.80, hy + H * 0.004, W, hy + H * 0.002);
+  ctx.lineTo(W, hy + H * 0.052);
+  ctx.quadraticCurveTo(W * 0.82, hy + H * 0.040, W * 0.66, hy + H * 0.022);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(250,214,168,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.66, hy + H * 0.022);
+  ctx.quadraticCurveTo(W * 0.82, hy + H * 0.040, W, hy + H * 0.052);
+  ctx.stroke();
+  // the crowd along the water's edge, small and distant
+  for (let i = 0; i < 4; i++){
+    const fx = W * (0.675 + i * 0.030);
+    figure(fx, hy + H * 0.030 + (i % 2) * 1.6, Math.max(10, H * 0.017 + (i % 2) * 3), 'rgba(255,214,160,0.35)', '#0b0d13');
+  }
+  // the one who spoke from the shore
+  figure(W * 0.90, hy + H * 0.048, Math.max(26, H * 0.046), 'rgba(255,214,160,0.6)', '#0a0c12');
+  ctx.restore();
+}
+
+function drawEnding(){
+  // the water, then the beach
+  const g = ctx.createLinearGradient(0, H * 0.44, 0, H);
+  g.addColorStop(0, '#5b4438'); g.addColorStop(1, '#191419');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.52);
+  ctx.quadraticCurveTo(W * 0.45, H * 0.485, W, H * 0.54);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(248,212,164,0.22)'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.52);
+  ctx.quadraticCurveTo(W * 0.45, H * 0.485, W, H * 0.54);
+  ctx.stroke();
+
+  // the boat, drawn up on the shore, the nets left in it
+  const bx = W * 0.19, by = H * 0.585;
+  ctx.save();
+  ctx.translate(bx, by);
+  const bw = W * 0.32, bh = Math.max(20, H * 0.040);
+  ctx.beginPath();
+  ctx.moveTo(-bw / 2, 0);
+  ctx.quadraticCurveTo(-bw * 0.38, bh * 0.86, -bw * 0.12, bh);
+  ctx.lineTo(bw * 0.12, bh);
+  ctx.quadraticCurveTo(bw * 0.38, bh * 0.86, bw / 2, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#0b0d13'; ctx.fill();
+  ctx.strokeStyle = 'rgba(244,196,138,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(226,214,182,0.45)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++){
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.38, -1 - i * 2.6);
+    ctx.quadraticCurveTo(-bw * 0.05, -12 - i * 4, bw * 0.32, -2 - i * 1.8);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // two men walking away, toward the light
+  const walk = Math.min(1, Math.max(0, (S.endingT - 0.15) / 4.5));
+  const ease = walk * walk * (3 - 2 * walk);
+  const baseY = H * 0.625;
+  const h = Math.max(40, H * 0.082);
+  const step = Math.sin(S.t * 2.0) * 1.3;
+  const x1 = W * 0.36 + ease * W * 0.36;
+  figure(x1, baseY + step, h, 'rgba(255,206,150,0.55)', '#0a0c12');
+  figure(x1 + h * 0.60, baseY - step, h * 0.95, 'rgba(255,206,150,0.55)', '#0a0c12');
+  // and the one ahead of them, small in the light
+  figure(W * 0.93, baseY - H * 0.008, h * 0.80, 'rgba(255,224,180,0.6)', '#0a0c12');
+}
+
+function render(){
+  const d = S.dawnMix;
+  drawSky(d);
+  drawHills(d);
+  drawWater(d);
+  if (S.screen === 'ending'){ drawEnding(); return; }
+  drawShore(d);
+  if (S.screen === 'fish' && (S.phase === 'aim' || S.phase === 'cast')){
+    if (S.phase === 'aim') drawZone();
+    drawShoal(shoalX(), zoneY() + Math.sin(S.t * 1.5) * 2.5, ROUNDS[S.round].size, S.round * 17 + 3);
+  }
+  if (S.screen === 'title'){
+    drawBoat(d, { load: 0, gunY: H * 0.60, bh: Math.max(34, H * 0.062), bw: Math.min(W * 0.62, 300) });
+  } else {
+    const load = (S.screen === 'breaking' || S.screen === 'call') ? 1 : Math.min(1, S.catch / FULL);
+    drawBoat(d, { load: load });
+  }
+  drawCastNet();
+}
+
+window.__g = {
+  state: S,
+  doCast: doCast,
+  startRound: startRound,
+  showWord: showWord,
+  showBreaking: showBreaking,
+  showCall: showCall,
+  showEnding: showEnding,
+  restart: restart,
+  setCatch: setCatch,
+  startGame: startGame,
+  rounds: ROUNDS
+};
+</script>
+</body>
+</html>
